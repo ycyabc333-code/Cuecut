@@ -8,7 +8,7 @@ Cuecut 是一个本地运行的 Apex 英雄回放剪辑工具。给它一份完�
 | --- | --- |
 | 自动分局与筛选 | 每局起止时间、个人击杀数和达标判定 |
 | 逐次击杀切片 | 每次击杀单独导出 MP4，跨局的窗口截在本局边界 |
-| 自动字幕 | 每段切片的同名 `.srt` 和烧录字幕的 MP4 |
+| 自动字幕 | 原文、纯译文或中英双语，输出同名 `.srt` 和烧录字幕的 MP4 |
 
 ## 🛠️ Windows 快速开始
 
@@ -38,6 +38,17 @@ py -3.12 -m venv .venv
 ```
 
 Cuecut 用 faster-whisper 在本机转写第一条音轨。首次使用会联网下载 `small` 模型，缓存后可离线运行。默认自动识别语言，也可加 `--subtitle-language zh` 指定中文，或用 `en` 指定英文。[faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+
+### 自动翻译与双语字幕
+
+安装翻译依赖后，指定 `--subtitle-mode bilingual` 输出双语字幕，每条字幕上行是原文，下行是译文。改用 `--subtitle-mode translated` 时只显示译文。英语自动译成中文，中文自动译成英文。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[subtitles,translation]"
+.\.venv\Scripts\python.exe -X utf8 -m cuecut "D:\Videos\replay.mp4" --output ".\work\bilingual-clips" --subtitles --subtitle-mode bilingual
+```
+
+翻译由 Argos Translate 在本机完成。首次使用某个翻译方向时会下载对应的模型，装好后可以离线运行。识别出其他语言时会保留原文，并在 `analysis.json` 的 `translation_status` 标记为 `unsupported_language`。个别字幕未得到译文时同样保留原文，状态为 `partial`。[Argos Translate](https://github.com/argosopentech/argos-translate)
 
 ### 先分析一段长回放
 

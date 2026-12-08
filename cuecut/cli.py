@@ -10,7 +10,7 @@ import av
 
 from .matches import MIN_KILLS, POST_ROLL, PRE_ROLL, Kill, Match, clip_window, find_matches
 from .media import SECOND, Source, export_clip
-from .subtitles import SubtitleWriter
+from .subtitles import SUBTITLE_MODES, SubtitleWriter
 from .vision import ApexVision, normalize
 
 
@@ -150,13 +150,14 @@ def main(argv=None):
     rendering.add_argument("--analyze-only", action="store_true", help="只导出分析清单")
     rendering.add_argument("--subtitles", action="store_true", help="转写音轨，生成 SRT 和带字幕的 MP4")
     parser.add_argument("--subtitle-language", type=str.lower, help="指定转写语言，如 zh 或 en，默认自动识别")
+    parser.add_argument("--subtitle-mode", choices=SUBTITLE_MODES, help="原文、译文或中英双语字幕，默认为 original")
     args = parser.parse_args(argv)
-    if args.subtitle_language is not None and not args.subtitles:
-        parser.error("--subtitle-language 需要与 --subtitles 一起使用")
+    if not args.subtitles and (args.subtitle_language is not None or args.subtitle_mode is not None):
+        parser.error("--subtitle-language 和 --subtitle-mode 需要与 --subtitles 一起使用")
     try:
         source = Source.open(args.source.resolve(strict=True))
         end = source.duration if args.end is None else args.end
-        subtitle_writer = SubtitleWriter(args.subtitle_language) if args.subtitles else None
+        subtitle_writer = SubtitleWriter(args.subtitle_language, mode=args.subtitle_mode or "original") if args.subtitles else None
         report = run(source, args.output.resolve(), args.start, end, not args.analyze_only, subtitle_writer=subtitle_writer)
     except (av.FFmpegError, OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"Cuecut: {error}", file=sys.stderr)
