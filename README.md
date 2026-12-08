@@ -1,25 +1,62 @@
-# Cuecut
+# Cuecut · Apex 回放剪辑
 
-Cuecut 从本地 Apex 大逃杀回放识别对局与个人击杀，并为个人击杀达到 12 的对局导出击杀前 30 秒、后 5 秒的片段。
+Cuecut 是一个本地运行的 Apex 英雄回放剪辑工具。给它一份完整的排位录像，它会自动分局，筛出主播个人至少 12 杀的对局，并为每次识别到的击杀导出前 30 秒、后 5 秒的切片。
 
-## 运行第一阶段
+## 🧩 核心能力
 
-准备 Python 3.11 或更新版本。在项目目录创建虚拟环境并安装依赖。
+| 功能 | 输出 |
+| --- | --- |
+| 自动分局与筛选 | 每局起止时间、个人击杀数和达标判定 |
+| 逐次击杀切片 | 每次击杀单独导出 MP4，跨局的窗口截在本局边界 |
+| 自动字幕 | 每段切片的同名 `.srt` 和烧录字幕的 MP4 |
+
+## 🛠️ Windows 快速开始
+
+准备 64 位 Python 3.11 或 3.12，在项目目录打开 PowerShell。首次安装需要联网。[Windows 版 Python](https://www.python.org/downloads/windows/)
 
 ```powershell
-python -m venv .venv
+py -3.12 --version
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
-.\.venv\Scripts\python.exe -X utf8 -m cuecut "D:\Videos\replay.mp4" --output "D:\Cuecut\work\result"
 ```
 
-输入回放应包含选角、实际游戏画面和结算或返回大厅。当前识别布局针对首轮验证素材使用的英文 16:9 排位 HUD。长录像可用 `--start` 和 `--end` 限定分析范围，例如 `--start 06:14:55 --end 06:46:50`。输入已经是截取片段时，时间从该输入文件起点计算。
+如果用 Python 3.11，把 `-3.12` 改成 `-3.11`。也可以用 `uv venv --seed --python 3.12 .venv` 创建环境，再执行安装命令。
 
-输出目录应为新目录，其中的 `analysis.json` 记录每局边界、个人击杀证据、门槛判定、每个确认击杀的源时间和裁切区间。只想检查分析时，加上 `--analyze-only`。标记为 `review` 的局需要核查，`missing_kill_numbers` 标出达标局中未找到可靠时间点的击杀。跨局的切片会在本局边界缩短，重叠窗口各自导出。
+### 导出切片
+
+使用包含选角、实战和结算或返回大厅的回放。优先选画面清晰的 720p 英文 16:9 排位录像。把示例中的输入路径换成你的文件，每次指定一个还未创建的输出目录。
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m cuecut "D:\Videos\replay.mp4" --output ".\work\replay-clips"
+```
+
+### 生成字幕
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[subtitles]"
+.\.venv\Scripts\python.exe -X utf8 -m cuecut "D:\Videos\replay.mp4" --output ".\work\captioned-clips" --subtitles
+```
+
+Cuecut 用 faster-whisper 在本机转写第一条音轨。首次使用会联网下载 `small` 模型，缓存后可离线运行。默认自动识别语言，也可加 `--subtitle-language zh` 指定中文，或用 `en` 指定英文。[faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+
+### 先分析一段长回放
+
+`--start` 和 `--end` 从输入文件开头计时，所选区间要覆盖完整对局。下面的命令只生成分析清单。正式导出时去掉 `--analyze-only`，再指定一个新的输出目录。
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m cuecut "D:\Videos\replay.mp4" --output ".\work\replay-check" --start 06:14:55 --end 06:46:50 --analyze-only
+```
+
+## 📂 输出与验证
+
+- `match-02-kill-03.mp4` 是本次分析第 2 局的第 3 次击杀。重叠的击杀窗口各自导出。
+- 同名 `.srt` 使用 UTF-8，时间从成片开头计算。无音轨或未识别到语音时，成片仍会导出，`subtitles.status` 会标记为 `no_audio` 或 `no_speech`。
+- `analysis.json` 记录原片时间和判定。`keep` 表示达标，`skip` 表示低于门槛，`review` 表示需要人工复核。`missing_kill_numbers` 列出已达标但漏剪的击杀。
+
+旧版英文 HUD 实测中，12 杀局导出了 12 段，随机复验的 14 杀局导出了 10 段。新版 HUD 样片出现过把助攻误读成击杀。字幕流程已通过模拟测试，实录转写和成片效果待验证。[开发方案](开发方案.md)
 
 ## 本地逻辑检查
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
-
-首轮素材与对照战绩见 [开发方案](开发方案.md)。

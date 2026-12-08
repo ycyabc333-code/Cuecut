@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "cuecut"
 version = "0.1.0"
 description = "Identify Apex matches and cut personal kill windows from local recordings"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.13"
 dependencies = [
     "av>=14",
     "imageio-ffmpeg>=0.6",
@@ -14,6 +14,9 @@ dependencies = [
     "opencv-python>=4.8",
     "rapidocr-onnxruntime>=1.4.4,<2",
 ]
+
+[project.optional-dependencies]
+subtitles = ["faster-whisper>=1.1,<2"]
 
 [project.scripts]
 cuecut = "cuecut.cli:main"

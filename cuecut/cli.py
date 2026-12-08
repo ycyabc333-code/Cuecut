@@ -10,6 +10,7 @@ import av
 
 from .matches import MIN_KILLS, POST_ROLL, PRE_ROLL, Kill, Match, clip_window, find_matches
 from .media import SECOND, Source, export_clip
+from .subtitles import SubtitleWriter
 from .vision import ApexVision, normalize
 
 
@@ -64,11 +65,16 @@ def seconds(time: int) -> float:
     return time / SECOND
 
 
-def run(source: Source, output: Path, start: int, end: int, render: bool) -> dict:
+def run(
+    source: Source, output: Path, start: int, end: int, render: bool,
+    *, subtitle_writer: SubtitleWriter | None = None,
+) -> dict:
     if not 0 <= start < end <= source.duration:
         raise ValueError("分析范围超出输入录像")
     if output.exists():
         raise FileExistsError(f"请选择新的输出目录，现有目录会保留：{output}")
+    if not render and subtitle_writer is not None:
+        raise ValueError("生成字幕需要开启成片导出")
 
     vision = ApexVision()
     matches = find_matches(scan(source, vision, start, end), end)
@@ -91,9 +97,7 @@ def run(source: Source, output: Path, start: int, end: int, render: bool) -> dic
             for kill in kills:
                 left, right = clip_window(match, kill)
                 name = f"match-{number:02}-kill-{kill.number:02}.mp4"
-                if render:
-                    export_clip(source, staging / name, left, right)
-                clips.append({
+                clip = {
                     "number": kill.number,
                     "kill_time": seconds(kill.time),
                     "start": seconds(left),
@@ -101,7 +105,18 @@ def run(source: Source, output: Path, start: int, end: int, render: bool) -> dic
                     "duration": seconds(right - left),
                     "clipped_to_match": right - left < PRE_ROLL + POST_ROLL,
                     "file": name if render else None,
-                })
+                }
+                if render:
+                    destination = staging / name
+                    subtitles = None
+                    if subtitle_writer is not None:
+                        sidecar = destination.with_suffix(".srt")
+                        subtitle = subtitle_writer.write(source, sidecar, left, right)
+                        clip["subtitles"] = subtitle
+                        if subtitle["file"] is not None:
+                            subtitles = sidecar
+                    export_clip(source, destination, left, right, subtitles=subtitles)
+                clips.append(clip)
             localized = {kill.number for kill in kills}
             missing = (
                 sorted(set(range(1, match.total_kills + 1)) - localized)
@@ -131,13 +146,19 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True, help="新的输出目录")
     parser.add_argument("--start", type=parse_time, default=0, help="输入录像中的起始时间")
     parser.add_argument("--end", type=parse_time, help="输入录像中的结束时间")
-    parser.add_argument("--analyze-only", action="store_true", help="只导出分析清单")
+    rendering = parser.add_mutually_exclusive_group()
+    rendering.add_argument("--analyze-only", action="store_true", help="只导出分析清单")
+    rendering.add_argument("--subtitles", action="store_true", help="转写音轨，生成 SRT 和带字幕的 MP4")
+    parser.add_argument("--subtitle-language", type=str.lower, help="指定转写语言，如 zh 或 en，默认自动识别")
     args = parser.parse_args(argv)
+    if args.subtitle_language is not None and not args.subtitles:
+        parser.error("--subtitle-language 需要与 --subtitles 一起使用")
     try:
         source = Source.open(args.source.resolve(strict=True))
         end = source.duration if args.end is None else args.end
-        report = run(source, args.output.resolve(), args.start, end, not args.analyze_only)
-    except (av.FFmpegError, OSError, ValueError, subprocess.CalledProcessError) as error:
+        subtitle_writer = SubtitleWriter(args.subtitle_language) if args.subtitles else None
+        report = run(source, args.output.resolve(), args.start, end, not args.analyze_only, subtitle_writer=subtitle_writer)
+    except (av.FFmpegError, OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"Cuecut: {error}", file=sys.stderr)
         return 1
     print(f"{len(report['matches'])} 局 · {args.output.resolve() / 'analysis.json'}")
